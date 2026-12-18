@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Dziennik treningowy</title>
+<meta name="claude:search" content="Dziennik treningowy: aplikacja do zapisywania treningów. Tworzysz własne kategorie ćwiczeń (np. plecy, złożone), dodajesz do nich ćwiczenia i dopisujesz linijki z ostatnim treningiem. Przypomina prosty notatnik siłowy.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Treningi">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d9480f">
+<style>
+:root{--bg:#f6f6f3;--card:#fff;--tx:#1c1c1a;--mut:#73736d;--br:#e2e2dc;--ac:#d9480f;--acx:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#222220;--tx:#f0f0ec;--mut:#9a9a92;--br:#35352f;--ac:#ff8a4c;--acx:#1a1a18;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161615;--card:#222220;--tx:#f0f0ec;--mut:#9a9a92;--br:#35352f;--ac:#ff8a4c;--acx:#1a1a18;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 14px 60px}
+h1{font-size:22px;margin:4px 0 14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.chip{flex:none;border:1px solid var(--br);background:var(--card);color:var(--tx);border-radius:20px;padding:8px 14px;font:inherit;cursor:pointer}
+.chip.on{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
+.chip.add{border-style:dashed;color:var(--mut)}
+.row{display:flex;gap:8px;margin:12px 0}
+input{flex:1;min-width:0;border:1px solid var(--br);background:var(--card);color:var(--tx);border-radius:10px;padding:10px 12px;font:inherit}
+.btn{border:0;background:var(--ac);color:var(--acx);border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
+.ghost{background:none;border:1px solid var(--br);color:var(--mut);font-weight:400}
+.danger{color:#c92a2a;border-color:#c92a2a}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px}
+.bar h2{margin:0;font-size:18px}
+.link{background:none;border:0;color:var(--mut);font:inherit;font-size:14px;cursor:pointer;padding:4px}
+.ex{background:var(--card);border:1px solid var(--br);border-radius:14px;margin:10px 0;overflow:hidden}
+.hd{width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:13px 14px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.nm{font-weight:600}
+.last{color:var(--mut);font-size:14px;margin-top:2px}
+.body{padding:0 14px 14px;border-top:1px solid var(--br)}
+.log{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed var(--br);align-items:baseline}
+.log:last-of-type{border-bottom:0}
+.dt{color:var(--mut);font-size:13px;flex:none;width:52px}
+.tx{flex:1;overflow-wrap:anywhere}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px;line-height:1}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+</style>
+</head>
+<body>
+<main>
+<h1>🏋️ Dziennik treningowy</h1>
+<div id="app"></div>
+</main>
+<script>
+var S={cats:[],cur:null,open:null,addCat:false,editCat:false,confirm:null};
+var ref=null,timer=null;
+function uid(){return Math.random().toString(36).slice(2,9)}
+function h(tag,props){var e=document.createElement(tag);props=props||{};for(var k in props){if(k==='text')e.textContent=props[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),props[k]);else if(k==='class')e.className=props[k];else e.setAttribute(k,props[k])}
+ for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c)e.appendChild(c)}return e}
+function cat(){return S.cats.find(function(c){return c.id===S.cur})}
+function save(){
+ try{localStorage.setItem('wl',JSON.stringify(S.cats))}catch(e){}
+ if(!ref)return;clearTimeout(timer);
+ timer=setTimeout(function(){ref.set({cats:JSON.parse(JSON.stringify(S.cats))}).catch(function(){})},500);
+}
+function fmt(t){return new Date(t).toLocaleDateString('pl-PL',{day:'numeric',month:'short'})}
+function focusId(id){setTimeout(function(){var e=document.getElementById(id);if(e)e.focus()},0)}
+
+function render(){
+ var app=document.getElementById('app');app.textContent='';
+ var chips=h('div',{class:'chips'});
+ S.cats.forEach(function(c){
+  chips.appendChild(h('button',{class:'chip'+(c.id===S.cur?' on':''),text:c.name,onclick:function(){S.cur=c.id;S.open=null;S.editCat=false;S.confirm=null;render()}}));
+ });
+ chips.appendChild(h('button',{class:'chip add',text:'+ Kategoria',onclick:function(){S.addCat=!S.addCat;render();focusId('newcat')}}));
+ app.appendChild(chips);
+
+ if(S.addCat){
+  var inp=h('input',{id:'newcat',placeholder:'Nazwa kategorii, np. Plecy',maxlength:'40'});
+  var go=function(){var v=inp.value.trim();if(!v)return;var c={id:uid(),name:v,ex:[]};S.cats.push(c);S.cur=c.id;S.addCat=false;save();render()};
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
+  app.appendChild(h('div',{class:'row'},inp,h('button',{class:'btn',text:'Dodaj',onclick:go})));
+ }
+
+ var c=cat();
+ if(!c){app.appendChild(h('div',{class:'empty',text:'Zacznij od dodania pierwszej kategorii, np. „Plecy” albo „Złożone”.'}));return}
+
+ app.appendChild(h('div',{class:'bar'},h('h2',{text:c.name}),h('button',{class:'link',text:S.editCat?'Zamknij':'Edytuj kategorię',onclick:function(){S.editCat=!S.editCat;S.confirm=null;render()}})));
+
+ if(S.editCat){
+  var rn=h('input',{value:c.name,maxlength:'40'});
+  var del=h('button',{class:'btn ghost danger',text:S.confirm==='cat'?'Na pewno usunąć?':'Usuń kategorię',onclick:function(){
+   if(S.confirm!=='cat'){S.confirm='cat';render();return}
+   S.cats=S.cats.filter(function(x){return x.id!==c.id});S.cur=S.cats[0]?S.cats[0].id:null;S.editCat=false;S.confirm=null;save();render()}});
+  app.appendChild(h('div',{class:'row'},rn,h('button',{class:'btn',text:'Zapisz',onclick:function(){var v=rn.value.trim();if(v){c.name=v;S.editCat=false;save();render()}}})));
+  app.appendChild(h('div',{class:'row'},del));
+ }
+
+ var ni=h('input',{id:'newex',placeholder:'Nowe ćwiczenie, np. Martwy ciąg',maxlength:'60'});
+ var addEx=function(){var v=ni.value.trim();if(!v)return;var e={id:uid(),name:v,logs:[]};c.ex.push(e);S.open=e.id;save();render();focusId('log-'+e.id)};
+ ni.addEventListener('keydown',function(e){if(e.key==='Enter')addEx()});
+ app.appendChild(h('div',{class:'row'},ni,h('button',{class:'btn',text:'Dodaj',onclick:addEx})));
+
+ if(!c.ex.length)app.appendChild(h('div',{class:'empty',text:'Brak ćwiczeń w tej kategorii.'}));
+
+ c.ex.forEach(function(e){
+  var isOpen=S.open===e.id,last=e.logs.length?e.logs[e.logs.length-1]:null;
+  var head=h('button',{class:'hd',onclick:function(){S.open=isOpen?null:e.id;S.confirm=null;render();if(!isOpen)focusId('log-'+e.id)}},
+   h('div',{},h('div',{class:'nm',text:e.name}),h('div',{class:'last',text:last?fmt(last.t)+' · '+last.x:'Brak wpisów'})),
+   h('span',{text:isOpen?'▴':'▾'}));
+  var card=h('div',{class:'ex'},head);
+  if(isOpen){
+   var li=h('input',{id:'log-'+e.id,placeholder:'Jak wyglądał trening? np. 4x8 80 kg',maxlength:'200'});
+   var addLog=function(){var v=li.value.trim();if(!v)return;e.logs.push({t:Date.now(),x:v});save();render();focusId('log-'+e.id)};
+   li.addEventListener('keydown',function(ev){if(ev.key==='Enter')addLog()});
+   var body=h('div',{class:'body'},h('div',{class:'row'},li,h('button',{class:'btn',text:'Zapisz',onclick:addLog})));
+   e.logs.slice().reverse().forEach(function(l){
+    var idx=e.logs.indexOf(l);
+    body.appendChild(h('div',{class:'log'},h('span',{class:'dt',text:fmt(l.t)}),h('span',{class:'tx',text:l.x}),
+     h('button',{class:'x',text:'×','aria-label':'Usuń wpis',onclick:function(){e.logs.splice(idx,1);save();render()}})));
+   });
+   body.appendChild(h('div',{class:'row'},h('button',{class:'btn ghost danger',text:S.confirm===e.id?'Na pewno usunąć?':'Usuń ćwiczenie',onclick:function(){
+    if(S.confirm!==e.id){S.confirm=e.id;render();return}
+    c.ex=c.ex.filter(function(x){return x.id!==e.id});S.open=null;S.confirm=null;save();render()}})));
+   card.appendChild(body);
+  }
+  app.appendChild(card);
+ });
+}
+
+(function init(){
+ try{var c=JSON.parse(localStorage.getItem('wl')||'null');if(Array.isArray(c))S.cats=c}catch(e){}
+ S.cur=S.cats[0]?S.cats[0].id:null;render();
+})();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
+</script>
+</body>
+</html>
